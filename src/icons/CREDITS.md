@@ -1,0 +1,1 @@
+Logos come from [Devicon](https://github.com/devicons/devicon) (MIT), [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0) and [Octicons](https://github.com/primer/octicons) (MIT). Each logo is a trademark of its owner.

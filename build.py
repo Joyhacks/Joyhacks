@@ -111,25 +111,63 @@ def skyline(data, theme, left, right, base, tall, depth):
     return f'<style>{css}</style><defs>{defs}</defs><path fill="{PLATE[theme]}" d="{plates}"/>{bars}{labels}'
 
 
-def write(name, w, h, cls, body, label, art=None):
+def write(name, w, h, cls, body, label, art=None, inset=0, gutter=0):
     for theme, ground, edge in (("dark", "#14191f", "#2c3640"), ("light", "#f3f5f7", "#d5dbe1")):
         drawn = art(theme) if art else ""
         svg = (
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-label="{html.escape(label)}">'
             f"<style>{font_css(body + drawn)}{CSS}</style>"
-            f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="12" fill="{ground}" stroke="{edge}"/>{drawn}'
+            f'<rect x="{inset + .5}" y=".5" width="{w - 1 - gutter}" height="{h - 1}" rx="12" fill="{ground}" stroke="{edge}"/><g transform="translate({inset})">{drawn}</g>'
             f'<foreignObject width="{w}" height="{h}"><div xmlns="http://www.w3.org/1999/xhtml" class="root {theme} {cls}">{body}</div></foreignObject></svg>\n'
         )
         (ROOT / "assets" / f"{name}-{theme}.svg").write_text(svg)
 
 
-def picture(name, alt):
+def icon(name, x, y, size, theme):
+    """Inlined as a data URI, so gradient ids in one logo can't clash with another."""
+    svg = (ROOT / f"src/icons/{name}.svg").read_text()
+    if name == "nextjs" and theme == "dark":
+        svg = svg.replace('r="64"/>', 'r="61" stroke="#eef1f3" stroke-width="5"/>', 1)
+    if name in ("vercel", "mail"):
+        svg = svg.replace("<svg ", f'<svg fill="{"#eef1f3" if theme == "dark" else "#14191f"}" ', 1)
+    if name == "make":
+        svg = svg.replace("<svg ", f'<svg fill="{"#b06bff" if theme == "dark" else "#6d00cc"}" ', 1)
+    if name == "django" and theme == "dark":
+        svg = re.sub("#092e20", "#44b78b", svg, flags=re.I)
+    data = base64.b64encode(svg.encode()).decode()
+    return f'<image x="{x:.1f}" y="{y:.1f}" width="{size}" height="{size}" href="data:image/svg+xml;base64,{data}"/>'
+
+
+STACK = [
+    ("typescript", "TypeScript"), ("react", "React"), ("nextjs", "Next.js"), ("nodejs", "Node.js"),
+    ("supabase", "Supabase"), ("postgresql", "PostgreSQL"), ("python", "Python"), ("django", "Django"),
+    ("n8n", "n8n"), ("make", "Make"), ("capacitor", "Capacitor"), ("vercel", "Vercel"),
+]
+
+
+def stack(theme, pad, step, cols, size, top, row):
+    ink = "#a9b4bf" if theme == "dark" else "#4f5b67"
+    out = f'<style>text{{font:500 14px "DM Sans",system-ui,sans-serif;fill:{ink}}}</style>'
+    for i, (name, label) in enumerate(STACK):
+        x, y = pad + step * (i % cols), top + row * (i // cols)
+        out += icon(name, x, y, size, theme)
+        out += f'<text x="{x:.1f}" y="{y + size + 24}">{label}</text>'
+    return out
+
+
+def button(theme, w, h, name, label, pad, size, font):
+    ink = "#eef1f3" if theme == "dark" else "#14191f"
+    mark = MARK.replace('class="mark"', f'x="{pad}" y="{(h - size) / 2}" width="{size}" height="{size}"') if name == "site" else icon(name, pad, (h - size) / 2, size, theme)
+    return f'<style>text{{font:600 {font}px "DM Sans",system-ui,sans-serif;fill:{ink}}}</style>{mark}<text x="{pad + size + 10}" y="{h / 2 + font * .35:.1f}">{label}</text>'
+
+
+def picture(name, alt, width="100%"):
     return (
         "<picture>"
         f'<source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="assets/{name}-mobile-dark.svg">'
         f'<source media="(max-width: 600px)" srcset="assets/{name}-mobile-light.svg">'
         f'<source media="(prefers-color-scheme: dark)" srcset="assets/{name}-dark.svg">'
-        f'<img src="assets/{name}-light.svg" width="100%" alt="{html.escape(alt)}"></picture>'
+        f'<img src="assets/{name}-light.svg" width="{width}" alt="{html.escape(alt)}"></picture>'
     )
 
 
@@ -157,8 +195,26 @@ def main():
     write("work", 840, 186, "work", work, work_alt)
     write("work-mobile", 400, 302, "work m", work.replace("33 cities", "33").replace("Bookings synced", "Bookings in 33 cities synced"), work_alt)
 
+    stack_alt = "I work in " + ", ".join(label for _, label in STACK) + "."
+    write("stack", 840, 224, "", "", stack_alt, lambda t: stack(t, 40, 132, 6, 40, 30, 94))
+    write("stack-mobile", 400, 300, "", "", stack_alt, lambda t: stack(t, 24, 94, 4, 38, 26, 90))
+
+    # Three images at a third of the width each. The gutters are inside the
+    # images so the row lines up with the panels above at any size.
+    links = [
+        ("site", "adeolaforgehq.com", "Website", "https://adeolaforgehq.com"),
+        ("linkedin", "LinkedIn", "LinkedIn", "https://www.linkedin.com/in/ilori-adeola-joy-7b551a352"),
+        ("mail", "Email me", "Email", "mailto:adeola@adeolaforgehq.com"),
+    ]
+    row = ""
+    for i, (name, label, short, href) in enumerate(links):
+        write(f"link-{name}", 280, 64, "", "", label, lambda t: button(t, 280, 64, name, label, 24, 26, 18), (0, 4, 8)[i], 8)
+        write(f"link-{name}-mobile", 133, 50, "", "", label, lambda t: button(t, 133, 50, name, short, 13, 20, 15), (0, 2, 4)[i], 4)
+        row += f'<a href="{href}">{picture("link-" + name, label, "33.33%")}</a>'
+
     page = (ROOT / "src/README.template.md").read_text()
     page = page.replace("{{hero}}", picture("hero", alt)).replace("{{work}}", picture("work", work_alt))
+    page = page.replace("{{stack}}", picture("stack", stack_alt)).replace("{{links}}", row)
     (ROOT / "README.md").write_text(page)
 
 
